@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmogShield — Winter Smog &amp; Urban Air Quality Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header" role="banner">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🛡️</span>
+        <div>
+          <h1>SmogShield</h1>
+          <p class="tagline">GenAI Assistant for Winter Smog, Clean Indoor Air &amp; Low-Emission Living</p>
+        </div>
+      </div>
+      <div class="header-badge" id="ai-mode-badge" aria-live="polite">
+        Ready
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container layout-grid">
+    <!-- Left Column: Household & Location Context Form -->
+    <section class="card form-card" aria-labelledby="context-heading">
+      <h2 id="context-heading">1. Your Family &amp; Location Context</h2>
+      <p class="muted">Tailor daily routines, indoor air hacks, and impact metrics to your household.</p>
+
+      <form id="profile-form" novalidate>
+        <div class="form-group">
+          <label for="city-input">City or Neighborhood</label>
+          <div class="input-row">
+            <input
+              id="city-input"
+              name="city"
+              type="text"
+              value="Delhi"
+              minlength="2"
+              maxlength="80"
+              required
+              autocomplete="address-level2"
+              aria-describedby="city-help"
+            />
+            <button type="button" id="fetch-aqi-btn" class="btn btn-secondary">
+              Check AQI
+            </button>
+          </div>
+          <small id="city-help" class="help-text">
+            Quick presets:
+            <button type="button" class="chip-btn" data-city="Delhi">Delhi</button>
+            <button type="button" class="chip-btn" data-city="Lahore">Lahore</button>
+            <button type="button" class="chip-btn" data-city="Salt Lake City">Salt Lake City</button>
+            <button type="button" class="chip-btn" data-city="Krakow">Krakow</button>
+          </small>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="aqi-input">Current US AQI (Optional)</label>
+            <input
+              id="aqi-input"
+              name="aqi"
+              type="number"
+              min="0"
+              max="999"
+              placeholder="Auto-fetch"
+              aria-describedby="aqi-status"
+            />
+            <small id="aqi-status" class="help-text" aria-live="polite">Leave blank to auto-fetch live AQI</small>
+          </div>
+
+          <div class="form-group">
+            <label for="household-size">Household Size</label>
+            <input
+              id="household-size"
+              name="household_size"
+              type="number"
+              min="1"
+              max="20"
+              value="4"
+              required
+            />
+          </div>
+        </div>
+
+        <fieldset class="form-group">
+          <legend>Vulnerable Family Members</legend>
+          <div class="checkbox-grid">
+            <label class="check-label">
+              <input type="checkbox" name="vulnerabilities" value="infants_children" checked />
+              <span>Infants / Children</span>
+            </label>
+            <label class="check-label">
+              <input type="checkbox" name="vulnerabilities" value="elderly" checked />
+              <span>Elderly (65+)</span>
+            </label>
+            <label class="check-label">
+              <input type="checkbox" name="vulnerabilities" value="asthma_copd" />
+              <span>Asthma / COPD</span>
+            </label>
+            <label class="check-label">
+              <input type="checkbox" name="vulnerabilities" value="pregnant" />
+              <span>Pregnant</span>
+            </label>
+            <label class="check-label">
+              <input type="checkbox" name="vulnerabilities" value="outdoor_workers" />
+              <span>Outdoor Workers</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="home-type">Home Type</label>
+            <select id="home-type" name="home_type">
+              <option value="apartment" selected>Apartment / Flat</option>
+              <option value="independent_house">Independent House</option>
+              <option value="shared_housing">Shared Housing</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="cooking-fuel">Primary Cooking Fuel</label>
+            <select id="cooking-fuel" name="cooking_fuel">
+              <option value="gas" selected>Piped Gas / LPG</option>
+              <option value="induction">Electric / Induction</option>
+              <option value="biomass_wood">Wood / Biomass / Coal</option>
+              <option value="mixed">Mixed</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="commute-mode">Primary Commute</label>
+            <select id="commute-mode" name="commute_mode">
+              <option value="solo_car" selected>Solo Car</option>
+              <option value="two_wheeler">Two-Wheeler / Scooter</option>
+              <option value="public_transit">Metro / Bus</option>
+              <option value="walk_cycle">Walk / Cycle</option>
+              <option value="work_from_home">Work / Study From Home</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="budget-tier">IAQ Budget Tier</label>
+            <select id="budget-tier" name="budget_tier">
+              <option value="low">Low ($0 - $40 DIY)</option>
+              <option value="medium" selected>Medium ($40 - $150)</option>
+              <option value="high">High ($150+)</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="check-label single-check">
+          <input type="checkbox" id="has-purifier" name="has_air_purifier" />
+          <span>We already own an air purifier</span>
+        </label>
+
+        <button type="submit" id="generate-btn" class="btn btn-primary btn-full">
+          Generate Personalized Smog Plan
+        </button>
+      </form>
+    </section>
+
+    <!-- Right Column: Dynamic Results & AI Chat -->
+    <div class="results-column">
+      <section class="card summary-card" aria-labelledby="impact-heading" aria-live="polite">
+        <div class="section-header">
+          <h2 id="impact-heading">2. Direct Impact &amp; Daily Briefing</h2>
+          <span id="risk-badge" class="risk-badge">Loading...</span>
+        </div>
+
+        <p id="ai-summary" class="ai-summary">
+          Generating your personalized winter smog plan...
+        </p>
+
+        <div class="metrics-grid" id="metrics-grid">
+          <div class="metric-box">
+            <span class="metric-label">Outdoor AQI / PM2.5</span>
+            <strong class="metric-value" id="metric-aqi">--</strong>
+            <span class="metric-sub" id="metric-source">--</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Indoor PM2.5 Drop</span>
+            <strong class="metric-value" id="metric-indoor">--</strong>
+            <span class="metric-sub" id="metric-reduction">--</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Daily Emissions Saved</span>
+            <strong class="metric-value" id="metric-co2">--</strong>
+            <span class="metric-sub" id="metric-pm-avoided">--</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Clean-Air Hours Gained</span>
+            <strong class="metric-value" id="metric-hours">--</strong>
+            <span class="metric-sub">Protected indoor hours/day</span>
+          </div>
+        </div>
+
+        <div class="guidance-strip">
+          <div>
+            <strong>Mask Guidance:</strong> <span id="mask-guidance">--</span>
+          </div>
+          <div>
+            <strong>Best Ventilation Window:</strong> <span id="vent-window">--</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tabbed Actionable Plan -->
+      <section class="card plan-card" aria-label="Actionable Smog Plan">
+        <div class="tablist" role="tablist" aria-label="Plan Sections">
+          <button type="button" role="tab" aria-selected="true" aria-controls="panel-routine" id="tab-routine" class="tab-btn active">
+            Low-Emission Routine
+          </button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="panel-iaq" id="tab-iaq" class="tab-btn">
+            Indoor Air Hacks
+          </button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="panel-swaps" id="tab-swaps" class="tab-btn">
+            Sustainable Swaps
+          </button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="panel-community" id="tab-community" class="tab-btn">
+            Community Action
+          </button>
+        </div>
+
+        <div id="panel-routine" role="tabpanel" aria-labelledby="tab-routine" class="tab-panel active"></div>
+        <div id="panel-iaq" role="tabpanel" aria-labelledby="tab-iaq" class="tab-panel" hidden></div>
+        <div id="panel-swaps" role="tabpanel" aria-labelledby="tab-swaps" class="tab-panel" hidden></div>
+        <div id="panel-community" role="tabpanel" aria-labelledby="tab-community" class="tab-panel" hidden></div>
+      </section>
+
+      <!-- Contextual AI Q&A -->
+      <section class="card chat-card" aria-labelledby="chat-heading">
+        <h2 id="chat-heading">3. Ask SmogShield Assistant</h2>
+        <p class="muted">Ask follow-up questions tailored to your current AQI and family profile.</p>
+
+        <div class="quick-prompts" aria-label="Sample questions">
+          <button type="button" class="chip-btn chat-chip" data-q="Can my children play outside today?">Can kids play outside?</button>
+          <button type="button" class="chip-btn chat-chip" data-q="Are indoor plants enough to clean PM2.5?">Do plants clean PM2.5?</button>
+          <button type="button" class="chip-btn chat-chip" data-q="What type of mask should we wear?">Which mask works best?</button>
+        </div>
+
+        <form id="chat-form" class="chat-form">
+          <label for="chat-input" class="sr-only">Ask a question about winter smog or indoor air quality</label>
+          <input
+            id="chat-input"
+            type="text"
+            minlength="2"
+            maxlength="600"
+            placeholder="e.g., Is it safe to open windows at 2 PM?"
+            required
+          />
+          <button type="submit" id="chat-submit" class="btn btn-primary">Ask</button>
+        </form>
+
+        <div id="chat-response" class="chat-response" aria-live="polite" hidden>
+          <p id="chat-answer"></p>
+          <ul id="chat-takeaways" class="takeaways-list"></ul>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>
+        SmogShield combines live Open-Meteo AQI data, transparent exposure math, and Gemini GenAI
+        to help families breathe cleaner air. Not a substitute for emergency medical care.
+      </p>
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
