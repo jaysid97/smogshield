@@ -3,6 +3,7 @@
 import unittest
 from fastapi.testclient import TestClient
 
+from app.aqi_service import clear_aqi_cache
 from app.main import app
 
 
@@ -22,6 +23,19 @@ class TestAPI(unittest.TestCase):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
         self.assertIn("SmogShield", resp.text)
+
+    def test_static_cache_control_header(self):
+        resp = self.client.get("/static/styles.css")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.headers.get("Cache-Control"), "public, max-age=3600")
+
+    def test_aqi_endpoint_uses_cache(self):
+        clear_aqi_cache()
+        first = self.client.get("/api/aqi", params={"city": "Delhi"})
+        second = self.client.get("/api/aqi", params={"city": "delhi"})
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(first.json(), second.json())
 
     def test_plan_endpoint_with_explicit_aqi(self):
         payload = {

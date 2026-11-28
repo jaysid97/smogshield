@@ -1,9 +1,12 @@
-"""FastAPI entry point for SmogShield."""
+"""FastAPI entry point for SmogShield with pooled HTTP client and security headers."""
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import os
 from pathlib import Path
+from typing import Optional, Tuple
+import httpx
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -45,8 +48,20 @@ def _load_local_env() -> None:
 _load_local_env()
 
 
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    """Manage a shared pooled HTTP client across the application lifecycle."""
+    limits = httpx.Limits(max_connections=20, max_keepalive_connections=10)
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(6.0, connect=2.5),
+        limits=limits,
+    ) as client:
+        application.state.http_client = client
+        yield
+
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    """Attach baseline browser security headers to all responses."""
+    """Attach baseline browser security headers and static cache policies."""
 
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
@@ -60,6 +75,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "img-src 'self' data:; "
             "connect-src 'self';"
         )
+        if request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "public, max-age=3600"
         return response
 
 
@@ -67,6 +84,7 @@ app = FastAPI(
     title="SmogShield",
     description="GenAI-powered winter smog & urban air pollution assistant for families and communities.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(SecurityHeadersMiddleware)
@@ -79,6 +97,23 @@ app.add_middleware(
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+def _get_http_client(request: Request) -> Optional[httpx.AsyncClient]:
+    return getattr(request.app.state, "http_client", None)
+
+
+async def _resolve_air_quality(
+    profile: FamilyProfile, client: Optional[httpx.AsyncClient]
+) -> Tuple[str, int, float, str]:
+    """Resolve (city_name, aqi, pm25, aqi_source) from user override or live AQI service."""
+    if profile.aqi is not None:
+        pm25 = profile.pm25 if profile.pm25 is not None else aqi_to_pm25_estimate(profile.aqi)
+        return profile.city, profile.aqi, pm25, "User-provided AQI"
+
+    reading = await fetch_live_aqi(profile.city, client=client)
+    pm25 = profile.pm25 if profile.pm25 is not None else reading.pm25
+    return reading.city, reading.aqi, pm25, reading.source
 
 
 @app.get("/", include_in_schema=False)
@@ -94,9 +129,12 @@ async def health_check():
 
 
 @app.get("/api/aqi")
-async def get_aqi(city: str = Query(..., min_length=2, max_length=80)):
+async def get_aqi(
+    request: Request,
+    city: str = Query(..., min_length=2, max_length=80),
+):
     """Fetch live or fallback AQI and PM2.5 for a given city."""
-    reading = await fetch_live_aqi(city)
+    reading = await fetch_live_aqi(city, client=_get_http_client(request))
     return {
         "city": reading.city,
         "aqi": reading.aqi,
@@ -106,19 +144,10 @@ async def get_aqi(city: str = Query(..., min_length=2, max_length=80)):
 
 
 @app.post("/api/plan", response_model=PlanResponse)
-async def generate_plan(profile: FamilyProfile):
+async def generate_plan(request: Request, profile: FamilyProfile):
     """Generate a personalized low-emission routine, IAQ hacks, and impact analysis."""
-    if profile.aqi is not None:
-        aqi = profile.aqi
-        pm25 = profile.pm25 if profile.pm25 is not None else aqi_to_pm25_estimate(aqi)
-        city_name = profile.city
-        aqi_source = "User-provided AQI"
-    else:
-        reading = await fetch_live_aqi(profile.city)
-        aqi = reading.aqi
-        pm25 = profile.pm25 if profile.pm25 is not None else reading.pm25
-        city_name = reading.city
-        aqi_source = reading.source
+    http_client = _get_http_client(request)
+    city_name, aqi, pm25, aqi_source = await _resolve_air_quality(profile, http_client)
 
     daily_routine = build_daily_routine(profile, aqi)
     iaq_hacks = build_iaq_hacks(profile, aqi)
@@ -131,7 +160,7 @@ async def generate_plan(profile: FamilyProfile):
         iaq_hacks=iaq_hacks,
         alternatives=sustainable_alternatives,
     )
-    ai_summary, ai_mode = await generate_plan_summary(profile, impact)
+    ai_summary, ai_mode = await generate_plan_summary(profile, impact, client=http_client)
 
     return PlanResponse(
         city=city_name,
@@ -147,22 +176,17 @@ async def generate_plan(profile: FamilyProfile):
 
 
 @app.post("/api/chat", response_model=ChatResponse)
-async def chat_with_assistant(payload: ChatRequest):
+async def chat_with_assistant(request: Request, payload: ChatRequest):
     """Answer contextual follow-up questions about smog, routines, and air quality."""
-    profile = payload.profile
-    if profile.aqi is not None:
-        aqi = profile.aqi
-        pm25 = profile.pm25 if profile.pm25 is not None else aqi_to_pm25_estimate(aqi)
-    else:
-        reading = await fetch_live_aqi(profile.city)
-        aqi = reading.aqi
-        pm25 = profile.pm25 if profile.pm25 is not None else reading.pm25
+    http_client = _get_http_client(request)
+    _, aqi, pm25, _ = await _resolve_air_quality(payload.profile, http_client)
 
     answer, ai_mode, takeaways = await answer_family_question(
         question=payload.question,
-        profile=profile,
+        profile=payload.profile,
         aqi=aqi,
         pm25=pm25,
+        client=http_client,
     )
     return ChatResponse(
         answer=answer,
